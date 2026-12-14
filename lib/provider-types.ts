@@ -75,11 +75,54 @@ function authFor(value: unknown, where: string): "x-api-key" | "bearer" {
 
 const TYPE_KEYS = [
   ...WIRE_NAMES,
+  "extends",
   "models",
   "supported_wires",
   "default_wires",
   "auth",
+  "usage",
 ];
+
+function resolveRawInheritance(
+  rawTypes: RawObject,
+  name: string,
+  visiting: Set<string>,
+  resolved: Record<string, RawObject>,
+): RawObject {
+  if (resolved[name]) return resolved[name];
+  if (visiting.has(name)) {
+    throw new ConfigValidationError(`provider_types.${name}.extends: inheritance cycle detected`);
+  }
+  const raw = requireObject(rawTypes[name], `provider_types.${name}`);
+  checkKeys(raw, TYPE_KEYS, `provider_types.${name}`);
+
+  const parentName = raw.extends;
+  if (parentName === undefined) {
+    resolved[name] = raw;
+    return raw;
+  }
+  if (typeof parentName !== "string" || !parentName.trim()) {
+    throw new ConfigValidationError(`provider_types.${name}.extends: expected a non-empty type name`);
+  }
+  if (!(parentName in rawTypes)) {
+    throw new ConfigValidationError(`provider_types.${name}.extends: unknown type "${parentName}"`);
+  }
+
+  visiting.add(name);
+  const parent = resolveRawInheritance(rawTypes, parentName, visiting, resolved);
+  visiting.delete(name);
+
+  const merged: RawObject = { ...parent, ...raw };
+  delete merged.extends;
+  if (parent.auth !== undefined || raw.auth !== undefined) {
+    merged.auth = {
+      ...(isObject(parent.auth) ? parent.auth : {}),
+      ...(isObject(raw.auth) ? raw.auth : {}),
+    };
+  }
+  resolved[name] = merged;
+  return merged;
+}
 
 function normalizeType(name: string, rawValue: unknown): ProviderType {
   const where = `provider_types.${name}`;
@@ -149,8 +192,13 @@ export function normalizeProviderTypes(rawValue: unknown): ProviderTypesDocument
     throw new ConfigValidationError("provider types config: version must be a number");
   }
   const rawTypes = requireObject(raw.provider_types, "provider_types");
+  const resolvedRaw: Record<string, RawObject> = {};
+  const visiting = new Set<string>();
+  for (const name of Object.keys(rawTypes)) {
+    resolveRawInheritance(rawTypes, name, visiting, resolvedRaw);
+  }
   const types = Object.fromEntries(
-    Object.entries(rawTypes).map(([name, value]) => [name, normalizeType(name, value)]),
+    Object.entries(resolvedRaw).map(([name, value]) => [name, normalizeType(name, value)]),
   );
   return { version, types };
 }
