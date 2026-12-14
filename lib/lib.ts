@@ -383,7 +383,7 @@ function modelsUrlFromBase(baseUrl: string): string {
   return url + "/models";
 }
 
-function curlGet(url: string, headers: string[], timeoutSec = 10, proxy?: string): { status: string; body: string } {
+export function curlGet(url: string, headers: string[], timeoutSec = 10, proxy?: string): { status: string; body: string } {
   const dir = mkdtempSync(path.join(tmpdir(), "cld-"));
   const tmp = path.join(dir, "body");
   let status = "000";
@@ -689,14 +689,54 @@ export type ContextRefFetchResult =
   | { ok: true; catalog: ContextRefCatalog; url: string }
   | { ok: false; error: string; url: string };
 
+const DEFAULT_AI_INFO_CATALOG_URL =
+  "https://raw.giteeusercontent.com/lrobot/ai-info/raw/main/models-dev.json";
+const AI_INFO_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
+
+function aiInfoModelsDevPath(): string {
+  const cacheRoot = process.env.XDG_CACHE_HOME || path.join(homedir(), ".cache");
+  return path.join(cacheRoot, "ai-info", "models-dev.json");
+}
+
 export function fetchContextRefCatalog(url: string): ContextRefFetchResult {
+  const isDefaultAiInfo = url === DEFAULT_AI_INFO_CATALOG_URL;
+  const rawCachePath = isDefaultAiInfo ? aiInfoModelsDevPath() : undefined;
+  let staleCatalog: ContextRefCatalog | undefined;
+
+  if (rawCachePath && existsSync(rawCachePath)) {
+    try {
+      const mtimeMs = statSync(rawCachePath).mtimeMs;
+      const cachedBody = readFileSync(rawCachePath, "utf8");
+      const parsed = parseContextRefCatalog(cachedBody);
+      if (Date.now() - mtimeMs < AI_INFO_CATALOG_TTL_MS) {
+        return { ok: true, catalog: parsed, url };
+      }
+      staleCatalog = parsed;
+    } catch {
+      // Ignore corrupt/unreadable cache and fall through to download.
+    }
+  }
+
   // models.dev's catalog is ~5MB - well past a small /models listing's 10s
   // budget, hence the longer timeout here.
   const { status, body } = curlGet(url, [], 30, process.env.PI_TOML_PROVIDER_MODEL_DEV_PROXY?.trim());
-  if (status !== "200") return { ok: false, error: `HTTP ${status}`, url };
+  if (status !== "200") {
+    if (staleCatalog) return { ok: true, catalog: staleCatalog, url };
+    return { ok: false, error: `HTTP ${status}`, url };
+  }
   try {
-    return { ok: true, catalog: parseContextRefCatalog(body), url };
+    const catalog = parseContextRefCatalog(body);
+    if (rawCachePath) {
+      try {
+        mkdirSync(path.dirname(rawCachePath), { recursive: true });
+        writeFileSync(rawCachePath, body, "utf8");
+      } catch {
+        // Cache write failure is non-fatal.
+      }
+    }
+    return { ok: true, catalog, url };
   } catch (e: any) {
+    if (staleCatalog) return { ok: true, catalog: staleCatalog, url };
     return { ok: false, error: `parse error: ${e?.message ?? String(e)}`, url };
   }
 }

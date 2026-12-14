@@ -23,6 +23,7 @@
 import { checkKeys } from "./config-validation";
 import {
   ConfigValidationError,
+  DEFAULT_CATALOG_URL,
   matchesSimpleGlob,
   normalizeV2Instances,
   WIRE_NAMES,
@@ -383,7 +384,7 @@ export function typeToV2Provider(
     default_wires: derived.defaultWires,
     wire_selection: "inherit",
     wires,
-    catalog_url: "https://models.dev/api.json",
+    catalog_url: DEFAULT_CATALOG_URL,
     prefer_catalog_id: false,
     model_exclude: [],
     models: inst.models.map((model) => ({

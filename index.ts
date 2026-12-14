@@ -44,7 +44,7 @@ import {
   type V2Instance,
   type V2Provider,
 } from "./v2-config";
-import { resolveProviderTypesPath } from "./provider-types-location";
+import { ensureProviderTypesPath } from "./provider-types-location";
 import {
   buildV2ProviderConfig,
   type V2CatalogRow,
@@ -282,7 +282,7 @@ export default async function (pi: any) {
     const instanceVersion = readConfigVersion(INSTANCES_CONFIG);
     // v3 drops providers.toml entirely: endpoints come from a shared type file.
     if (instanceVersion === 3) {
-      const typesPath = resolveProviderTypesPath();
+      const typesPath = ensureProviderTypesPath();
       if (!typesPath) {
         throw new Error(
           "v3 instances need provider types, but none was found; " +

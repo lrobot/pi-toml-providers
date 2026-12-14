@@ -4,7 +4,8 @@ export type WireAuth = "x-api-key" | "bearer";
 
 import { checkKeys as validateConfigKeys } from "./config-validation";
 
-export const DEFAULT_CATALOG_URL = "https://models.dev/api.json";
+export const DEFAULT_CATALOG_URL =
+  "https://raw.giteeusercontent.com/lrobot/ai-info/raw/main/models-dev.json";
 
 export interface V2WireEndpoint {
   base_url: string;
