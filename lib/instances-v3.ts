@@ -57,6 +57,7 @@ export interface V3Instance {
   secretKeyName: string;
   piProfile: string[];
   wires: WireName[];
+  piWires: WireName[];
   primaryWire?: WireName;
   modelsInclude: string[];
   modelsExclude: string[];
@@ -206,6 +207,7 @@ export function normalizeV3Instances(
         "secret_key_name",
         "pi_profile",
         "wires",
+        "pi_wires",
         "primary_wire",
         "models_exclude",
         "models_include",
@@ -240,11 +242,23 @@ export function normalizeV3Instances(
       }
     }
 
+    const piWires = entry.pi_wires === undefined
+      ? wires
+      : wireArray(entry.pi_wires, `${where}.pi_wires`);
+    if (piWires.length === 0) {
+      throw new ConfigValidationError(`${where}.pi_wires: must not be empty`);
+    }
+    for (const wire of piWires) {
+      if (!wires.includes(wire)) {
+        throw new ConfigValidationError(`${where}.pi_wires: ${wire} is not enabled in instance wires`);
+      }
+    }
+
     const primaryWire = entry.primary_wire === undefined
       ? undefined
       : requiredString(entry, "primary_wire", where) as WireName;
-    if (primaryWire !== undefined && !wires.includes(primaryWire)) {
-      throw new ConfigValidationError(`${where}.primary_wire: must be one of the enabled wires`);
+    if (primaryWire !== undefined && !piWires.includes(primaryWire)) {
+      throw new ConfigValidationError(`${where}.primary_wire: must be one of the enabled pi_wires`);
     }
 
     const profiles = entry.pi_profile === undefined
@@ -301,6 +315,7 @@ export function normalizeV3Instances(
       secretKeyName: requiredString(entry, "secret_key_name", where),
       piProfile: profiles,
       wires,
+      piWires,
       primaryWire,
       modelsInclude,
       modelsExclude,
@@ -328,7 +343,7 @@ export function instanceToV2(inst: V3Instance, type: ProviderTypesDocument["type
     provider_name: inst.type,
     secret_key_name: inst.secretKeyName,
     pi_profile: inst.piProfile,
-    wires: inst.wires,
+    wires: inst.piWires,
     primary_wire: inst.primaryWire,
     models: { include: inst.modelsInclude, exclude: inst.modelsExclude },
     pi_models_exclude: inst.legacyExclude,

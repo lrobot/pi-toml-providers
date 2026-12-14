@@ -296,3 +296,51 @@ test("an invalid top-level auth is rejected", () => {
     },
   }, types)).toThrow(/auth: expected x-api-key or bearer/);
 });
+
+test("pi_wires subsets instance wires for Pi without changing instance wires", () => {
+  const inst = normalizeV3Instances({
+    version: 3,
+    instances: {
+      gz: {
+        type: "tm",
+        base_url: "https://token.gzlangze.cn",
+        secret_key_name: "gz",
+        wires: ["anthropic", "chat", "responses"],
+        pi_wires: ["anthropic"],
+        primary_wire: "anthropic",
+      },
+    },
+  }, TYPES).instances.gz;
+
+  expect(inst.wires).toEqual(["anthropic", "chat", "responses"]);
+  expect(inst.piWires).toEqual(["anthropic"]);
+  expect(instanceToV2(inst, TYPES.tm).wires).toEqual(["anthropic"]);
+});
+
+test("pi_wires rejects wires not enabled on the instance and empty arrays", () => {
+  expect(() => normalizeV3Instances({
+    version: 3,
+    instances: {
+      gz: {
+        type: "tm",
+        base_url: "https://token.gzlangze.cn",
+        secret_key_name: "gz",
+        wires: ["anthropic"],
+        pi_wires: ["responses"],
+      },
+    },
+  }, TYPES)).toThrow(/pi_wires: responses is not enabled in instance wires/);
+
+  expect(() => normalizeV3Instances({
+    version: 3,
+    instances: {
+      gz: {
+        type: "tm",
+        base_url: "https://token.gzlangze.cn",
+        secret_key_name: "gz",
+        wires: ["anthropic"],
+        pi_wires: [],
+      },
+    },
+  }, TYPES)).toThrow(/pi_wires: must not be empty/);
+});
